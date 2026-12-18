@@ -118,12 +118,14 @@ header p{margin:0;color:var(--mut);max-width:56ch}
     <div class="row"><span class="small">Zoom</span><input type="range" id="zoom" min="1" max="3" step="0.01" value="1" aria-label="Zoom"><span id="zoomV">1.00×</span></div>
     <div class="seg" id="pos"><button data-p="0">Left</button><button data-p=".5">Centre</button><button data-p="1">Right</button></div>
     <h2>Quality</h2>
-    <div class="seg" data-k="res"><button data-v="720">720p</button><button data-v="1080">1080p</button></div>
+    <div class="seg" data-k="res"><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="1440">2K</button><button data-v="2160">4K</button></div>
+    <div class="seg" data-k="q"><button data-v="std">Standard</button><button data-v="high">High</button><button data-v="max">Maximum</button></div>
+    <p class="small" id="detail" hidden></p>
     <label class="chk"><input type="checkbox" id="audio" checked> Keep audio</label>
     <button class="go" id="go" disabled>Convert video</button>
     <div id="prog" hidden><div class="bar"><i id="barI"></i></div><div class="row" style="justify-content:space-between;margin-top:8px"><span class="small" id="progT">Rendering…</span><button id="cancel">Cancel</button></div></div>
     <p class="small" id="fmt">Saves as MP4</p>
-    <p class="small">Rendering plays the clip through once in real time, so a 30-second video takes about 30 seconds. Keep this tab visible while it runs.</p>
+    <p class="small">No file-size limit. Rendering plays the clip once in real time (30 seconds takes about 30 seconds), and the result is held in memory until you save it, so very long 4K clips need a device with plenty of RAM. Keep this tab visible while it runs.</p>
   </section>
 </main>
 
@@ -152,7 +154,7 @@ header p{margin:0;color:var(--mut);max-width:56ch}
 const $=id=>document.getElementById(id);
 const v=$('v'),pv=$('pv'),pctx=pv.getContext('2d'),stage=$('stage'),box=$('box');
 const RAT={'9:16':[9,16],'4:5':[4,5],'1:1':[1,1]};
-const S={ratio:'9:16',mode:'mirror',soft:.5,res:1080,zoom:1,x:.5,y:.5,bg:'#111111',audio:true,tin:0,tout:null};
+const S={ratio:'9:16',mode:'mirror',soft:.5,q:'high',res:1080,zoom:1,x:.5,y:.5,bg:'#111111',audio:true,tin:0,tout:null};
 let file=null,url=null,ready=false,exporting=false,needs=true,ac=null,spk=null,dest=null,dl=null,resURL=null,resBlob=null,resName='',cancelFn=null;
 const mk=()=>{const c=document.createElement('canvas');return[c,c.getContext('2d')]};
 const[tc,tcx]=mk(),[tc2,tcx2]=mk(),[mc,mcx]=mk();
@@ -215,8 +217,18 @@ function ui(){
   $('bgRow').hidden=S.mode!=='color';$('softRow').hidden=!(S.mode==='blur'||S.mode==='mirror');$('soft').value=S.soft;
   $('modeT').textContent={mirror:'Fills the top and bottom with a soft mirrored extension of the video.',blur:'Fills the top and bottom with a blurred, zoomed copy of the video.',crop:'Cuts a portrait window out of the video. Drag to choose what stays in frame.',color:'Places the whole video on a solid background colour.'}[S.mode];
   $('zoom').value=S.zoom;$('zoomV').textContent=S.zoom.toFixed(2)+'×';
-  const m=pickMime();$('fmt').textContent=m===null?'This browser cannot record video. Try Chrome, Edge, Firefox or Safari.':'Saves as '+(m.includes('mp4')?'MP4':'WebM')+' at '+W+' × '+H;
+  const m=pickMime();$('fmt').textContent=m===null?'This browser cannot record video. Try Chrome, Edge, Firefox or Safari.':'Saves as '+(m.includes('mp4')?'MP4':'WebM')+' · '+W+' × '+H+' · about '+Math.round(bitrate(W,H)/1e6)+' Mbps · same frame rate as the source';detailUI();
   needs=true;
+}
+const BPP={std:.1,high:.18,max:.32};
+function bitrate(W,H){return Math.min(100e6,Math.round(W*H*30*BPP[S.q]))}
+function detailUI(){
+  const d=$('detail');if(!ready||!v.videoWidth){d.hidden=true;return}
+  const[W,H]=dims(),g=geom(W,H),vw=v.videoWidth;let t='';
+  if(S.mode==='crop'){if(W>g.cw*1.1)t='This crop uses '+Math.round(g.cw)+' × '+Math.round(g.ch)+' pixels of the source, so it is enlarged to '+W+' × '+H+'. A higher setting cannot add detail the source does not have.'}
+  else{const used=g.dw*(1);if(W>vw*S.zoom*1.1)t='The source is '+vw+' px wide, so it is enlarged to fit '+W+' px. Pick a lower resolution or a higher-resolution source for the sharpest result.';
+    else if(vw*Math.min(1,S.zoom)>W*1.15)t='The source is '+vw+' px wide but the output is '+W+' px. Pick '+(vw>=2000?'4K':'2K')+' to keep the full source detail.'}
+  d.textContent=t;d.hidden=!t;
 }
 function pickMime(){
   if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)return null;
@@ -230,7 +242,7 @@ document.querySelectorAll('.seg[data-k]').forEach(sg=>sg.addEventListener('click
   if(k==='mode'){S.zoom=1;S.x=.5;S.y=.5}ui();
 }));
 $('pos').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||exporting)return;S.x=+b.dataset.p;needs=true});
-$('zoom').addEventListener('input',e=>{S.zoom=+e.target.value;$('zoomV').textContent=S.zoom.toFixed(2)+'×';needs=true});
+$('zoom').addEventListener('input',e=>{S.zoom=+e.target.value;$('zoomV').textContent=S.zoom.toFixed(2)+'×';needs=true;detailUI()});
 $('soft').addEventListener('input',e=>{S.soft=+e.target.value;needs=true});
 $('bg').addEventListener('input',e=>{S.bg=e.target.value;needs=true});
 $('audio').addEventListener('change',e=>{S.audio=e.target.checked});
@@ -324,10 +336,13 @@ $('go').addEventListener('click',async()=>{
   v.pause();v.loop=false;
   await new Promise(r=>{v.addEventListener('seeked',r,{once:true});v.currentTime=t0+0.0001});
   render(cx,W,H);
-  const stream=c.captureStream(30);
+  let stream=c.captureStream(0),vt=stream.getVideoTracks()[0];
+  const rv=!!(v.requestVideoFrameCallback&&vt&&typeof vt.requestFrame==='function');
+  if(!rv){vt&&vt.stop();stream=c.captureStream(60);vt=stream.getVideoTracks()[0]}
   if(S.audio&&dest)dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));else mime=mime.replace(/,(mp4a\.40\.2|opus)/,'');
-  let rec;const opts={videoBitsPerSecond:S.res>=1080?8e6:5e6,audioBitsPerSecond:160000};
+  let rec;const opts={videoBitsPerSecond:bitrate(W,H),audioBitsPerSecond:192000};
   try{rec=new MediaRecorder(stream,mime?{mimeType:mime,...opts}:opts)}catch(e){try{rec=new MediaRecorder(stream)}catch(e2){busy(false);msg('Recording failed to start in this browser.');return}}
+  let recErr=null;rec.onerror=e=>{recErr=(e&&e.error&&e.error.message)||'encoder error'};
   const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   const stopped=new Promise(r=>rec.onstop=r);
   let done=false,cancelled=false;
@@ -335,17 +350,18 @@ $('go').addEventListener('click',async()=>{
   cancelFn=()=>{cancelled=true;finish()};
   v.onended=finish;
   if(spk)spk.gain.value=0;
-  rec.start(500);
-  const tick=()=>{if(done)return;render(cx,W,H);drawPreview();
+  rec.start(1000);if(rv)vt.requestFrame();
+  let fc=0;
+  const tick=()=>{if(done)return;render(cx,W,H);if(rv)vt.requestFrame();if(fc++%3===0)drawPreview();
     const p=cl((v.currentTime-t0)/((t1-t0)||1));$('barI').style.width=(p*100).toFixed(1)+'%';
     $('progT').textContent='Rendering '+Math.round(p*100)+'% · '+fmtS(v.currentTime-t0)+' of '+fmtS(t1-t0);
-    if(v.currentTime>=t1-0.02)finish();else requestAnimationFrame(tick)};
+    if(v.currentTime>=t1-0.02)finish();else if(rv)v.requestVideoFrameCallback(tick);else requestAnimationFrame(tick)};
   try{await v.play()}catch(e){finish();await stopped;if(spk)spk.gain.value=1;busy(false);msg('Playback was blocked. Click Convert again.');return}
-  requestAnimationFrame(tick);
+  if(rv)v.requestVideoFrameCallback(tick);else requestAnimationFrame(tick);
   await stopped;v.onended=null;cancelFn=null;if(spk)spk.gain.value=1;
   stream.getVideoTracks().forEach(t=>t.stop());busy(false);ui();
   if(cancelled){msg('Conversion cancelled.');return}
-  if(!chunks.length){msg('Nothing was recorded. Try again with the tab in view.');return}
+  if(!chunks.length){msg(recErr?'This device could not encode at '+W+' × '+H+'. Try a lower resolution.':'Nothing was recorded. Try again with the tab in view.');return}
   const type=((rec.mimeType||mime||'video/webm').split(';')[0])||'video/webm',ext=type.includes('mp4')?'mp4':'webm';
   resBlob=new Blob(chunks,{type});if(resURL)URL.revokeObjectURL(resURL);resURL=URL.createObjectURL(resBlob);
   $('rv').src=resURL;
